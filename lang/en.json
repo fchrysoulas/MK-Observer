@@ -69,7 +69,7 @@
       },
       "chatHeight": {
         "name": "Chat Window Height",
-        "hint": "Initial height of the observer chat window in pixels."
+        "hint": "Height of the Floating Chat Window in pixels; new messages and expanded roll cards scroll within it. Also sets the initial height of the Detached Browser Window."
       },
       "chatLeft": {
         "name": "Chat Window Left Position",

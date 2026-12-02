@@ -25,16 +25,16 @@ Hooks.once("setup", () => {
   socket.setup();
   uiController.setup();
   chatWindow.setup();
-});
 
-Hooks.once("ready", () => {
-  refreshObserverChoices();
-
+  // Available before the first canvas draw, including Gallery's view limits.
   game.modules.get(MODULE_ID).api = {
     focus: (options = { force: true }) => camera?.scheduleFocus({ immediate: true, ...options }),
     requestObserverFocus: () => socket?.requestFocus(),
     clearTrackedTokens: () => uiController?.clearTrackedTokens(),
     openChatWindow: () => chatWindow?.open(),
-    closeChatWindow: () => chatWindow?.close()
+    closeChatWindow: () => chatWindow?.close(),
+    constrainSceneView: (view) => camera?.constrainSceneView(view) ?? null
   };
 });
+
+Hooks.once("ready", () => refreshObserverChoices());

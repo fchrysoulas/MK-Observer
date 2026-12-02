@@ -78,13 +78,19 @@ export class ObserverCamera {
     this.lastMode = null;
     this.panVelocity = { x: 0, y: 0 };
     this.zoomVelocity = 0;
+    this.galleryTransitions = new Set();
+    this.enforcingBounds = false;
   }
 
   setup() {
     if (!isObserverClient()) return;
 
     Hooks.on("canvasReady", () => this.#handleCanvasReady());
-    Hooks.on("canvasTearDown", () => this.#resetMotion({ clearTarget: true }));
+    Hooks.on("canvasTearDown", () => {
+      window.clearTimeout(this.focusTimer);
+      this.focusTimer = null;
+      this.#resetMotion({ clearTarget: true });
+    });
     Hooks.on("createToken", () => this.scheduleFocus());
     Hooks.on("updateToken", () => this.scheduleFocus());
     Hooks.on("deleteToken", () => this.scheduleFocus());
@@ -96,8 +102,18 @@ export class ObserverCamera {
     Hooks.on(`${MODULE_ID}.cameraModeChanged`, () => this.#handleModeChange());
     Hooks.on(`${MODULE_ID}.sceneBoundsChanged`, () => this.#handleSceneBoundsChange());
     Hooks.on(`${MODULE_ID}.refocus`, () => this.scheduleFocus({ immediate: true, force: true }));
+    Hooks.on("mk-scene-gallery.transitionStarted", (id) => {
+      this.galleryTransitions.add(id);
+      this.#resetMotion();
+    });
+    Hooks.on("mk-scene-gallery.transitionEnded", (id) => {
+      this.galleryTransitions.delete(id);
+      if (this.galleryTransitions.size) return;
+      this.#resetMotion();
+      this.scheduleFocus({ immediate: true, force: true });
+    });
 
-    window.addEventListener("resize", () => this.enforceSceneBounds());
+    window.addEventListener("resize", () => this.#handleSceneBoundsChange());
 
     Hooks.once("ready", () => this.#startMotionLoop());
   }
@@ -129,6 +145,7 @@ export class ObserverCamera {
 
     const targets = this.#getFocusTokens();
     if (!targets.length) {
+      this.#resetMotion({ clearTarget: true });
       debug("No eligible tokens found for automatic focus");
       return;
     }
@@ -155,7 +172,7 @@ export class ObserverCamera {
       scale: Number(position.scale)
     };
 
-    if (![view.x, view.y, view.scale].every(Number.isFinite)) return;
+    if (![view.x, view.y, view.scale].every(Number.isFinite) || view.scale <= 0) return;
     this.targetView = this.#constrainView(view);
   }
 
@@ -165,7 +182,7 @@ export class ObserverCamera {
    * constrain a GM or a normal player's canvas controls.
    */
   enforceSceneBounds(view = null) {
-    if (!isObserverClient() || !canvas?.ready) return;
+    if (!isObserverClient() || !canvas?.ready || this.enforcingBounds) return;
 
     const current = view && [view.x, view.y, view.scale].every(Number.isFinite)
       ? { x: Number(view.x), y: Number(view.y), scale: Number(view.scale) }
@@ -176,9 +193,12 @@ export class ObserverCamera {
     if (this.#viewsMatch(current, constrained)) return;
 
     try {
+      this.enforcingBounds = true;
       canvas.pan(constrained);
     } catch (error) {
       console.error(`${MODULE_ID} | Scene-bound camera update failed`, error);
+    } finally {
+      this.enforcingBounds = false;
     }
   }
 
@@ -223,7 +243,7 @@ export class ObserverCamera {
       this.#resetMotion({ clearTarget: mode === CAMERA_MODES.DISABLED });
     }
 
-    if (mode === CAMERA_MODES.DISABLED || !this.targetView) {
+    if (mode === CAMERA_MODES.DISABLED || !this.targetView || this.galleryTransitions.size) {
       this.lastFrameTime = timestamp;
       return;
     }
@@ -414,7 +434,17 @@ export class ObserverCamera {
   }
 
   #constrainView(view) {
-    if (!getSetting(SETTINGS.LIMIT_TO_SCENE)) return { ...view };
+    const constrained = this.constrainSceneView(view) ?? { ...view };
+    // Match the view canvas.pan can actually apply, including other modules'
+    // limits, so the spring never keeps chasing an unreachable destination.
+    return typeof canvas._constrainView === "function"
+      ? canvas._constrainView(constrained)
+      : constrained;
+  }
+
+  /** Return observer-only bounds, or null when another module owns the limits. */
+  constrainSceneView(view) {
+    if (!isObserverClient() || !getSetting(SETTINGS.LIMIT_TO_SCENE)) return null;
 
     const rectangle = this.#sceneRectangle();
     const viewport = this.#viewportSize();
@@ -447,19 +477,17 @@ export class ObserverCamera {
     );
     if (!Number.isFinite(scale) || scale <= 0) return { ...view };
 
-    const halfWidth = viewport.width / 2;
-    const halfHeight = viewport.height / 2;
-    const minimumX = rectangle.left + (halfWidth + leftPadding) / scale;
-    const maximumX = rectangle.right - (halfWidth + rightPadding) / scale;
-    const minimumY = rectangle.top + (halfHeight + topPadding) / scale;
-    const maximumY = rectangle.bottom - (halfHeight + bottomPadding) / scale;
+    const minimumX = rectangle.left + (viewport.originX + leftPadding) / scale;
+    const maximumX = rectangle.right - (viewport.width - viewport.originX + rightPadding) / scale;
+    const minimumY = rectangle.top + (viewport.originY + topPadding) / scale;
+    const maximumY = rectangle.bottom - (viewport.height - viewport.originY + bottomPadding) / scale;
 
     return {
       x: minimumX > maximumX
-        ? (rectangle.left + rectangle.right) / 2
+        ? (minimumX + maximumX) / 2
         : clamp(Number(view.x), minimumX, maximumX),
       y: minimumY > maximumY
-        ? (rectangle.top + rectangle.bottom) / 2
+        ? (minimumY + maximumY) / 2
         : clamp(Number(view.y), minimumY, maximumY),
       scale
     };
@@ -484,7 +512,13 @@ export class ObserverCamera {
     const height = Number(screen?.height ?? canvas.app?.renderer?.height ?? window.innerHeight);
     if (![width, height].every(Number.isFinite) || width <= 0 || height <= 0) return null;
 
-    return { width, height };
+    const stageX = Number(canvas.stage?.position?.x);
+    const stageY = Number(canvas.stage?.position?.y);
+    return {
+      width, height,
+      originX: Number.isFinite(stageX) ? stageX : width / 2,
+      originY: Number.isFinite(stageY) ? stageY : height / 2
+    };
   }
 
   #viewsMatch(first, second) {

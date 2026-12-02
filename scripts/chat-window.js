@@ -21,7 +21,7 @@ export class ObserverChatWindow {
 
   setup() {
     Hooks.once("ready", () => this.#onReady());
-    Hooks.on("renderChatLog", (app, html) => this.#onRenderChatLog(app, html));
+    Hooks.on("renderChatLog", (app, html, _context, options) => this.#onRenderChatLog(app, html, options));
   }
 
   async open() {
@@ -95,12 +95,14 @@ export class ObserverChatWindow {
     window.setTimeout(() => this.open(), 250);
   }
 
-  #onRenderChatLog(app, html) {
+  #onRenderChatLog(app, html, options) {
     if (!isObserverClient()) return;
-    if (getSetting(SETTINGS.CHAT_MODE) === CHAT_MODES.NOTIFICATIONS) {
+    const mode = getSetting(SETTINGS.CHAT_MODE);
+    if (mode === CHAT_MODES.NOTIFICATIONS) {
       this.#configureNativeNotifications();
       return;
     }
+    if (![CHAT_MODES.POPOUT, CHAT_MODES.DETACHED].includes(mode)) return;
     if (!this.#isPopout(app)) return;
 
     this.chatApp = app;
@@ -109,7 +111,7 @@ export class ObserverChatWindow {
     this.#markChatWindow(app);
     this.#applyReadOnly(root);
     this.#observeChatControls(root);
-    this.#setPosition(app);
+    this.#setPosition(app, options);
   }
 
   #getChatTab() {
@@ -272,10 +274,17 @@ export class ObserverChatWindow {
     };
   }
 
-  #setPosition(app) {
+  #setPosition(app, options) {
     if (!app || typeof app.setPosition !== "function") return;
     try {
-      app.setPosition(this.#positionData());
+      const position = this.#positionData();
+      const dimensions = { width: position.width, height: position.height };
+      // setPosition updates the current frame, but does not change the auto-fit
+      // defaults. Core refits chat after posting, updating or deleting messages.
+      if (app.options?.position) Object.assign(app.options.position, dimensions);
+      // A render can already have queued an automatic height before its hook.
+      if (options?.position) Object.assign(options.position, dimensions);
+      app.setPosition(position);
     } catch (error) {
       debug("Could not set chat window position", error);
     }

@@ -2,6 +2,15 @@
 
 All notable changes to MK-Observer are documented in this file.
 
+## [0.5.9]
+
+### Fixed
+
+- Keep the Floating Chat Window at its configured height when messages change or D&D roll cards expand, with scrolling inside the window.
+- Resynchronize Directed camera views after scene loading and deliver the final GM pan after the sample interval.
+- Clear automatic camera targets when no eligible tokens remain and recalculate framing after resizing.
+- Respect effective canvas limits without repeatedly chasing an unreachable view; coordinate observer-only limits and snapshot transitions with MK-Scene-Gallery.
+
 ## [0.5.8]
 
 ### Added

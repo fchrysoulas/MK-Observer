@@ -167,6 +167,22 @@ body.mk-observer-native-chat-notifications.mk-observer-native-chat-read-only #ui
   min-height: 240px;
 }
 
+/* Let the history shrink inside a fixed frame, including systems with large
+   roll cards. v14 scrolls its wrapper; v13 can scroll the log itself. */
+.mk-observer-chat-window .window-content {
+  min-height: 0;
+  overflow: hidden !important;
+}
+
+.mk-observer-chat-window .chat-scroll,
+.mk-observer-chat-window .window-content > #chat-log,
+.mk-observer-chat-window .window-content > .chat-log,
+.mk-observer-chat-window .window-content > [data-application-part="log"] {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
 .mk-observer-chat-window.mk-observer-chat-read-only #chat-controls,
 .mk-observer-chat-window.mk-observer-chat-read-only #chat-form,
 .mk-observer-chat-window.mk-observer-chat-read-only .chat-controls,
@@ -184,11 +200,4 @@ body.mk-observer-native-chat-notifications.mk-observer-native-chat-read-only #ui
   display: none !important;
   visibility: hidden !important;
   pointer-events: none !important;
-}
-
-.mk-observer-chat-window.mk-observer-chat-read-only #chat-log,
-.mk-observer-chat-window.mk-observer-chat-read-only .chat-log,
-.mk-observer-chat-window.mk-observer-chat-read-only [data-application-part="log"] {
-  height: 100% !important;
-  max-height: none !important;
 }

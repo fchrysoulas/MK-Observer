@@ -72,6 +72,8 @@ The observer camera stays manual and never moves automatically.
 
 Enable **Limit Observer Camera to Scene** to keep only the **Observer User** inside the active scene's bounds. It prevents manual pan and zoom from exposing the padded canvas, and constrains both Automatic and Directed camera targets. Optional top, bottom, left, and right margins range from -500 to 500 screen pixels and act as padding on the visible viewport at every zoom level. Positive values keep the view farther inside an edge; negative values permit the view beyond it. The setting may zoom in as needed to satisfy those boundaries; GMs and other players are unaffected.
 
+With MK-Scene-Gallery v0.17.1 or later, these limits take precedence over Gallery's limits for the Observer User. When observer limits are disabled, automatic framing respects Gallery's limits. Camera motion pauses during Gallery's snapshot transitions and resumes smoothly after the reveal.
+
 ## Observer chat display modes
 
 ### Disabled
@@ -84,7 +86,7 @@ Keeps Foundry's transient notification cards for new chat activity and rolls wit
 
 ### Floating Chat Window
 
-Opens the chat log as a movable Foundry popout. Supported in v13 and v14.
+Opens the chat log as a movable Foundry popout. Supported in v13 and v14. The configured width and height stay fixed as messages arrive or roll cards expand; the chat history scrolls inside the window.
 
 ### Detached Browser Window
 
